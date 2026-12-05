@@ -11,6 +11,9 @@ local dbDefaults = {
 	IconsEnabled = true,
 	IconsWidth = 15,
 	IconsHeight = 15,
+	IconsAnchor = "DEFAULT",
+	IconsOffsetX = 0,
+	IconsOffsetY = 0,
 	ClassColorsEnabled = false,
 }
 
@@ -134,9 +137,101 @@ function M:Init()
 	local heightSlider, heightEditBox = height.Slider, height.EditBox
 	heightSlider:SetPoint("TOPLEFT", widthSlider, "BOTTOMLEFT", 0, -verticalSpacing * 2)
 
+	local anchorItems = {
+		"DEFAULT",
+		"TOPLEFT",
+		"TOP",
+		"TOPRIGHT",
+		"LEFT",
+		"CENTER",
+		"RIGHT",
+		"BOTTOMLEFT",
+		"BOTTOM",
+		"BOTTOMRIGHT",
+	}
+	local anchorTexts = {
+		DEFAULT = "Default",
+		TOPLEFT = "Top Left",
+		TOP = "Top",
+		TOPRIGHT = "Top Right",
+		LEFT = "Left",
+		CENTER = "Center",
+		RIGHT = "Right",
+		BOTTOMLEFT = "Bottom Left",
+		BOTTOM = "Bottom",
+		BOTTOMRIGHT = "Bottom Right",
+	}
+
+	local anchorDropdown = mini:Dropdown({
+		Parent = panel,
+		LabelText = "Position",
+		Tooltip = "Default leaves the icon where Blizzard puts it. Applies to Blizzard frames, not Shadowed Unit Frames.",
+		Items = anchorItems,
+		GetValue = function()
+			return db.IconsAnchor or dbDefaults.IconsAnchor
+		end,
+		SetValue = function(value)
+			db.IconsAnchor = value
+			addon:Refresh()
+		end,
+		GetText = function(value)
+			return anchorTexts[value] or tostring(value)
+		end,
+	})
+
+	anchorDropdown:SetPoint("TOPLEFT", heightSlider, "BOTTOMLEFT", 0, -verticalSpacing * 2)
+
+	local offsetX = mini:Slider({
+		Parent = panel,
+		LabelText = "X Offset",
+		Tooltip = "Horizontal distance from the chosen point. Ignored while the position is Default.",
+		Min = -50,
+		Max = 50,
+		Step = 1,
+		GetValue = function()
+			return tonumber(db.IconsOffsetX) or dbDefaults.IconsOffsetX
+		end,
+		SetValue = function(value)
+			if db.IconsOffsetX == value then
+				return
+			end
+
+			db.IconsOffsetX = mini:ClampInt(value, -50, 50, dbDefaults.IconsOffsetX)
+			addon:Refresh()
+		end,
+	})
+
+	local offsetXSlider, offsetXEditBox = offsetX.Slider, offsetX.EditBox
+	offsetXSlider:SetPoint("TOPLEFT", anchorDropdown, "BOTTOMLEFT", 0, -verticalSpacing * 2)
+
+	local offsetY = mini:Slider({
+		Parent = panel,
+		LabelText = "Y Offset",
+		Tooltip = "Vertical distance from the chosen point. Ignored while the position is Default.",
+		Min = -50,
+		Max = 50,
+		Step = 1,
+		GetValue = function()
+			return tonumber(db.IconsOffsetY) or dbDefaults.IconsOffsetY
+		end,
+		SetValue = function(value)
+			if db.IconsOffsetY == value then
+				return
+			end
+
+			db.IconsOffsetY = mini:ClampInt(value, -50, 50, dbDefaults.IconsOffsetY)
+			addon:Refresh()
+		end,
+	})
+
+	local offsetYSlider, offsetYEditBox = offsetY.Slider, offsetY.EditBox
+	offsetYSlider:SetPoint("TOPLEFT", offsetXSlider, "BOTTOMLEFT", 0, -verticalSpacing * 2)
+
 	mini:WireTabNavigation({
 		widthEditBox,
 		heightEditBox,
+		offsetXEditBox,
+		offsetYEditBox,
 	})
 
 	SLASH_MINIROLEICONS1 = "/miniroleicons"

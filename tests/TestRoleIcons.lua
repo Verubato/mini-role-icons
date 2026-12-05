@@ -238,3 +238,290 @@ fw.describe("MiniRoleIcons - secret role guard", function()
 		fw.eq(frame.roleIcon:GetTexture(), "Interface\\Blizzard\\OriginalRoleIcon", "still untouched after the refresh")
 	end)
 end)
+
+fw.describe("MiniRoleIcons - icon position", function()
+	local context
+	local db
+
+	local function NewPositionFrame(unit, role)
+		_G.UnitGroupRolesAssigned = function()
+			return role
+		end
+
+		local frame = WowMock.NewFrame("Frame")
+		frame.unit = unit
+		frame.roleIcon = frame:CreateTexture()
+		frame.name = frame:CreateFontString()
+
+		return frame
+	end
+
+	local function LayoutLegacy(frame)
+		frame.roleIcon:ClearAllPoints()
+		frame.roleIcon:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -2)
+		frame.name:ClearAllPoints()
+		frame.name:SetPoint("TOPLEFT", frame.roleIcon, "TOPRIGHT", 0, -1)
+		frame.name:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
+	end
+
+	local function LayoutCentred(frame)
+		frame.roleIcon:ClearAllPoints()
+		frame.roleIcon:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -2)
+		frame.name:ClearAllPoints()
+		frame.name:SetPoint("CENTER", frame, "CENTER", 0, 0)
+	end
+
+	local function AssertPoint(region, index, point, relativeTo, relativePoint, x, y, label)
+		local p, r, rp, px, py = region:GetPoint(index)
+
+		fw.eq(p, point, label .. " point")
+		fw.eq(r, relativeTo, label .. " relativeTo")
+		fw.eq(rp, relativePoint, label .. " relativePoint")
+		fw.eq(px, x, label .. " x")
+		fw.eq(py, y, label .. " y")
+	end
+
+	local function AssertLegacy(frame, label)
+		fw.eq(frame.roleIcon:GetNumPoints(), 1, label .. " icon point count")
+		AssertPoint(frame.roleIcon, 1, "TOPLEFT", frame, "TOPLEFT", 3, -2, label .. " icon")
+		fw.eq(frame.name:GetNumPoints(), 2, label .. " name point count")
+		AssertPoint(frame.name, 1, "TOPLEFT", frame.roleIcon, "TOPRIGHT", 0, -1, label .. " name 1")
+		AssertPoint(frame.name, 2, "TOPRIGHT", frame, "TOPRIGHT", -3, -3, label .. " name 2")
+	end
+
+	local function AssertCentred(frame, label)
+		fw.eq(frame.name:GetNumPoints(), 1, label .. " name point count")
+		AssertPoint(frame.name, 1, "CENTER", frame, "CENTER", 0, 0, label .. " name")
+	end
+
+	local function Hook(frame)
+		LayoutLegacy(frame)
+		_G.CompactUnitFrame_UpdateRoleIcon(frame)
+	end
+
+	fw.before_each(function()
+		context = harness.Run("MiniRoleIcons")
+		db = _G.MiniRoleIconsDB
+
+		-- the saved variables outlive a harness run, so put back what earlier cases changed
+		db.IconsEnabled = true
+		db.IconsAnchor = "DEFAULT"
+		db.IconsOffsetX = 0
+		db.IconsOffsetY = 0
+	end)
+
+	fw.it("leaves blizzard's points alone with the default anchor", function()
+		local frame = NewPositionFrame("party1", "TANK")
+
+		Hook(frame)
+
+		AssertLegacy(frame, "default")
+	end)
+
+	fw.it("moves the icon and frees a chained name from it", function()
+		db.IconsAnchor = "RIGHT"
+		db.IconsOffsetX = -2
+		db.IconsOffsetY = 0
+
+		local frame = NewPositionFrame("party1", "TANK")
+
+		Hook(frame)
+
+		fw.eq(frame.roleIcon:GetNumPoints(), 1, "icon point count")
+		AssertPoint(frame.roleIcon, 1, "RIGHT", frame, "RIGHT", -2, 0, "icon")
+		fw.eq(frame.name:GetNumPoints(), 2, "name point count")
+		AssertPoint(frame.name, 1, "TOPLEFT", frame, "TOPLEFT", 3, -3, "name 1")
+		AssertPoint(frame.name, 2, "TOPRIGHT", frame, "TOPRIGHT", -3, -3, "name 2")
+	end)
+
+	fw.it("keeps the name chained to the icon when the anchor is the icon's own corner", function()
+		db.IconsAnchor = "TOPLEFT"
+		db.IconsOffsetX = 5
+		db.IconsOffsetY = -5
+
+		local frame = NewPositionFrame("party1", "TANK")
+
+		Hook(frame)
+
+		AssertPoint(frame.roleIcon, 1, "TOPLEFT", frame, "TOPLEFT", 5, -5, "icon")
+		AssertPoint(frame.name, 1, "TOPLEFT", frame.roleIcon, "TOPRIGHT", 0, -1, "name 1")
+	end)
+
+	fw.it("does not touch a name that is not chained to the icon", function()
+		db.IconsAnchor = "BOTTOMRIGHT"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		LayoutCentred(frame)
+		_G.CompactUnitFrame_UpdateRoleIcon(frame)
+
+		AssertPoint(frame.roleIcon, 1, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0, "icon")
+		AssertCentred(frame, "name")
+	end)
+
+	fw.it("restores blizzard's points when the anchor returns to default", function()
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		Hook(frame)
+
+		db.IconsAnchor = "DEFAULT"
+		context.Addon:Refresh()
+
+		AssertLegacy(frame, "restored")
+	end)
+
+	fw.it("restores blizzard's points when custom icons are turned off", function()
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		Hook(frame)
+
+		db.IconsEnabled = false
+		context.Addon:Refresh()
+
+		AssertLegacy(frame, "disabled")
+	end)
+
+	fw.it("recaptures after blizzard lays the frame out again", function()
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		Hook(frame)
+
+		LayoutCentred(frame)
+		_G.CompactUnitFrame_UpdateRoleIcon(frame)
+
+		db.IconsAnchor = "DEFAULT"
+		context.Addon:Refresh()
+
+		AssertCentred(frame, "relayout")
+	end)
+
+	fw.it("re-applies a changed offset and still restores blizzard's points", function()
+		db.IconsAnchor = "RIGHT"
+		db.IconsOffsetX = -2
+
+		local frame = NewPositionFrame("party1", "TANK")
+		Hook(frame)
+
+		db.IconsOffsetX = -8
+		context.Addon:Refresh()
+
+		AssertPoint(frame.roleIcon, 1, "RIGHT", frame, "RIGHT", -8, 0, "icon")
+
+		db.IconsAnchor = "DEFAULT"
+		context.Addon:Refresh()
+
+		AssertLegacy(frame, "restored")
+	end)
+
+	fw.it("moves the icon for a NONE role", function()
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", "NONE")
+		Hook(frame)
+
+		AssertPoint(frame.roleIcon, 1, "RIGHT", frame, "RIGHT", 0, 0, "icon")
+	end)
+
+	fw.it("moves the icon for a secret role", function()
+		local sentinel = {}
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", sentinel)
+
+		WithGlobals({
+			issecretvalue = function(v)
+				return v == sentinel
+			end,
+		}, function()
+			Hook(frame)
+		end)
+
+		AssertPoint(frame.roleIcon, 1, "RIGHT", frame, "RIGHT", 0, 0, "icon")
+	end)
+
+	fw.it("treats an unknown anchor as default", function()
+		db.IconsAnchor = "NOWHERE"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		Hook(frame)
+
+		AssertLegacy(frame, "invalid")
+	end)
+
+	fw.it("moves a chained name back onto the icon when the anchor becomes the icon's own corner", function()
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		Hook(frame)
+
+		db.IconsAnchor = "TOPLEFT"
+		context.Addon:Refresh()
+
+		AssertPoint(frame.name, 1, "TOPLEFT", frame.roleIcon, "TOPRIGHT", 0, -1, "name 1")
+		AssertPoint(frame.name, 2, "TOPRIGHT", frame, "TOPRIGHT", -3, -3, "name 2")
+	end)
+
+	fw.it("keeps the saved originals when the current points are secret", function()
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		Hook(frame)
+
+		local sentinel = {}
+		local points = frame.roleIcon.__points[1]
+		local x = points[4]
+		points[4] = sentinel
+
+		WithGlobals({
+			issecretvalue = function(v)
+				return v == sentinel
+			end,
+		}, function()
+			context.Addon:Refresh()
+		end)
+
+		points[4] = x
+
+		db.IconsAnchor = "DEFAULT"
+		context.Addon:Refresh()
+
+		AssertLegacy(frame, "after secret")
+	end)
+
+	fw.it("does not touch a name that has no point on the icon", function()
+		db.IconsAnchor = "RIGHT"
+
+		local frame = NewPositionFrame("party1", "TANK")
+		LayoutCentred(frame)
+
+		local clears = 0
+		local clearAllPoints = frame.name.ClearAllPoints
+
+		frame.name.ClearAllPoints = function(self)
+			clears = clears + 1
+			clearAllPoints(self)
+		end
+
+		_G.CompactUnitFrame_UpdateRoleIcon(frame)
+
+		fw.eq(clears, 0, "name was never cleared")
+	end)
+end)
+
+fw.describe("MiniRoleIcons - position defaults", function()
+	fw.it("seeds the position settings on a fresh DB and builds the panel", function()
+		_G.MiniRoleIconsDB = nil
+
+		fw.no_error(function()
+			harness.Run("MiniRoleIcons")
+		end, "addon load with a fresh DB")
+
+		local db = _G.MiniRoleIconsDB
+
+		fw.eq(db.IconsAnchor, "DEFAULT", "anchor default")
+		fw.eq(db.IconsOffsetX, 0, "x default")
+		fw.eq(db.IconsOffsetY, 0, "y default")
+	end)
+end)

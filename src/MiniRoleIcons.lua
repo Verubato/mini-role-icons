@@ -5,6 +5,18 @@ local config = addon.Config
 ---@type Db
 local db
 local icons = {}
+local frames = {}
+local validAnchors = {
+	TOPLEFT = true,
+	TOP = true,
+	TOPRIGHT = true,
+	LEFT = true,
+	CENTER = true,
+	RIGHT = true,
+	BOTTOMLEFT = true,
+	BOTTOM = true,
+	BOTTOMRIGHT = true,
+}
 -- texture path per role, and the IconsPath they were built from. blizzard runs the role icon
 -- update for every group frame it refreshes, so build the path once rather than on each one
 local iconPaths = {}
@@ -120,6 +132,142 @@ local function UpdateRoleIcon(icon, unit, isRefresh)
 	-- don't call show here, as blizzard/suf may have hidden it for pet/target frames
 end
 
+---@return table[]? points nil when any anchor value is secret
+local function ReadPoints(region)
+	local points = {}
+
+	for i = 1, region:GetNumPoints() do
+		local point, relativeTo, relativePoint, x, y = region:GetPoint(i)
+
+		if
+			mini:IsSecret(point)
+			or mini:IsSecret(relativeTo)
+			or mini:IsSecret(relativePoint)
+			or mini:IsSecret(x)
+			or mini:IsSecret(y)
+		then
+			return nil
+		end
+
+		points[i] = { point, relativeTo, relativePoint, x, y }
+	end
+
+	return points
+end
+
+local function SetPoints(region, points)
+	region:ClearAllPoints()
+
+	for _, p in ipairs(points) do
+		region:SetPoint(p[1], p[2], p[3], p[4], p[5])
+	end
+end
+
+local function PointsEqual(a, b)
+	if not a or not b or #a ~= #b then
+		return false
+	end
+
+	for i = 1, #a do
+		for j = 1, 5 do
+			if a[i][j] ~= b[i][j] then
+				return false
+			end
+		end
+	end
+
+	return true
+end
+
+local function ApplyIconPosition(frame)
+	local icon = frame.roleIcon
+	local name = frame.name
+	local state = icon.MriPoints
+	local iconPoints, namePoints
+
+	if state then
+		iconPoints = ReadPoints(icon)
+		namePoints = name and ReadPoints(name)
+
+		-- can't compare secret points, so leave the frame and the saved originals as they are
+		if not iconPoints or (name and not namePoints) or not state.AppliedIcon then
+			return
+		end
+
+		-- blizzard has laid the frame out again since we moved it, so what is there now is theirs
+		if
+			not PointsEqual(iconPoints, state.AppliedIcon)
+			or (name and not PointsEqual(namePoints, state.AppliedName))
+		then
+			state = nil
+			icon.MriPoints = nil
+		end
+	end
+
+	local anchor = db.IconsAnchor
+
+	if not db.IconsEnabled or not validAnchors[anchor] then
+		if state then
+			SetPoints(icon, state.Icon)
+
+			if state.Name then
+				SetPoints(name, state.Name)
+			end
+
+			icon.MriPoints = nil
+		end
+
+		return
+	end
+
+	if not state then
+		iconPoints = ReadPoints(icon)
+		namePoints = name and ReadPoints(name)
+
+		if not iconPoints or (name and not namePoints) then
+			return
+		end
+
+		state = { Icon = iconPoints, Name = namePoints }
+		icon.MriPoints = state
+	end
+
+	icon:ClearAllPoints()
+	icon:SetPoint(anchor, frame, anchor, db.IconsOffsetX or 0, db.IconsOffsetY or 0)
+
+	local saved = state.Icon[1]
+	local chained = false
+
+	if state.Name then
+		for _, p in ipairs(state.Name) do
+			if p[2] == icon then
+				chained = true
+				break
+			end
+		end
+	end
+
+	-- a name chained to the icon would otherwise follow it to the new spot
+	if chained and saved then
+		if saved[1] == anchor then
+			SetPoints(name, state.Name)
+		else
+			name:ClearAllPoints()
+
+			for _, p in ipairs(state.Name) do
+				if p[2] == icon then
+					name:SetPoint(p[1], saved[2], saved[3], saved[4] + p[4], saved[5] + p[5])
+				else
+					name:SetPoint(p[1], p[2], p[3], p[4], p[5])
+				end
+			end
+		end
+	end
+
+	state.AppliedIcon = ReadPoints(icon)
+	state.AppliedName = name and ReadPoints(name)
+end
+
 local function OnUpdateRoleIcon(frame)
 	if not frame or not frame.roleIcon or not frame.unit then
 		return
@@ -129,8 +277,10 @@ local function OnUpdateRoleIcon(frame)
 	local icon = frame.roleIcon
 
 	UpdateRoleIcon(icon, unit, false)
+	ApplyIconPosition(frame)
 
 	icons[unit] = icon
+	frames[frame] = true
 end
 
 local function OnSufUpdateRoleIcon(_, frame)
@@ -173,6 +323,10 @@ end
 function addon:Refresh()
 	for unit, icon in pairs(icons) do
 		UpdateRoleIcon(icon, unit, true)
+	end
+
+	for frame in pairs(frames) do
+		ApplyIconPosition(frame)
 	end
 end
 

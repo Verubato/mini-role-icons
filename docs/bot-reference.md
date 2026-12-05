@@ -22,6 +22,13 @@ colouring and a configurable size. Also supports Shadowed Unit Frames.
 - Before replacing an icon it stores the original texture, size, colour and
   texture coordinates so they can be restored when the feature is disabled. The
   capture happens once per icon, while it still holds what Blizzard drew.
+- Positioning (Blizzard frames only, not Shadowed Unit Frames): with a Position
+  other than Default the icon is re-anchored to that point of the frame plus
+  the X/Y offsets, on every role icon update and on every settings change.
+  Blizzard's own points are saved first and put back when Position returns to
+  Default or Custom Icons is turned off. A name anchored to the icon is moved
+  to the icon's old corner so it does not trail the icon, unless the position
+  is Top Left, where the name stays chained and follows the icon.
 
 ## Settings
 
@@ -33,6 +40,9 @@ Open with a slash command or Options -> AddOns -> MiniRoleIcons.
 | Class Colors | checkbox | off | - | Tint the role icons with each unit's class colour. |
 | Width | slider | 15 | 1-100, step 1 | Icon width in pixels. |
 | Height | slider | 15 | 1-100, step 1 | Icon height in pixels. |
+| Position | dropdown | Default | Default, Top Left, Top, Top Right, Left, Center, Right, Bottom Left, Bottom, Bottom Right | Where the icon sits on Blizzard compact frames. Default leaves it where Blizzard puts it. Not applied to Shadowed Unit Frames. Saved as IconsAnchor. |
+| X Offset | slider | 0 | -50 to 50, step 1 | Horizontal distance from the chosen point. Ignored while Position is Default. Saved as IconsOffsetX. |
+| Y Offset | slider | 0 | -50 to 50, step 1 | Vertical distance from the chosen point. Ignored while Position is Default. Saved as IconsOffsetY. |
 
 Hidden saved variable (no UI): MiniRoleIconsDB.IconsPath, default
 "Interface\\AddOns\\MiniRoleIcons\\Icons\\Pwr\\". The addon appends the role
@@ -56,5 +66,8 @@ name plus ".tga" to this path. Only the "Pwr" icon set ships with the addon.
 - Chat message "Missing CompactUnitFrame_UpdateRoleIcon": the game client
   does not expose the function the addon hooks, so Blizzard frames cannot be
   modified on that client.
+- "The name moved when I changed the Position": a name that Blizzard chains to
+  the icon moves to the icon's old corner so the gap closes. It stays chained
+  only when Position is Top Left.
 - Works on Blizzard compact frames and SUF only; other unit frame addons are
   not supported.
