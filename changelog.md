@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+Added a setting to choose where the role icon sits on Blizzard party, raid, and arena frames.
+
 ## 1.2.11
 
 Updated for patch 12.1.7.

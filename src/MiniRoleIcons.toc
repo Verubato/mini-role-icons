@@ -3,7 +3,7 @@
 ## Notes: Changes the role icons on unit frames.
 ## Category: Mini
 ## Author: Verz, Pwr
-## Version: 1.2.11
+## Version: 1.3.0
 ## SavedVariables: MiniRoleIconsDB
 ## IconTexture: Interface\AddOns\MiniRoleIcons\Icons\Addon.blp
 ## OptionalDeps: ShadowedUnitFrames
